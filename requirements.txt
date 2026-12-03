@@ -1,0 +1,19 @@
+# Python 3.12. Install PyTorch FIRST, from PyTorch's own CUDA 13.2 index:
+#   python -m pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cu132
+# then:
+#   python -m pip install -r requirements.txt
+
+numpy==2.0.2
+pandas==2.2.2
+scikit-learn==1.6.1
+gensim==4.4.0
+datasketch==2.0.0
+
+# scipy 1.18 removed an option that scikit-learn 1.6.1 still uses, which makes
+# logistic regression print a confusing warning, so stay below it
+scipy<1.18
+
+# Versions here don't change any results
+pyarrow          # reads and writes .parquet files
+matplotlib       # plots
+ipykernel        # lets VS Code run notebooks with this environment
