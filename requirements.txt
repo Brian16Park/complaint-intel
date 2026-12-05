@@ -13,6 +13,9 @@ datasketch==2.0.0
 # logistic regression print a confusing warning, so stay below it
 scipy<1.18
 
+# BPE tokenizers; a different version could learn slightly different pieces
+tokenizers==0.23.3
+
 # Versions here don't change any results
 pyarrow          # reads and writes .parquet files
 matplotlib       # plots
