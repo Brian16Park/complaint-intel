@@ -6,7 +6,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 from sklearn.metrics import f1_score
-from torch.nn.utils.rnn import pack_padded_sequence
+from torch.nn.utils.rnn import pack_padded_sequence, pad_packed_sequence
 
 PAD, UNK = 0, 1   # two reserved word ids: padding, and "a word that isn't in the vocabulary"
 
@@ -85,6 +85,30 @@ class BiLSTM(nn.Module):
         _, (h_n, _) = self.lstm(packed)                  # h_n: each direction's memory after its last real step
         summary = torch.cat([h_n[-2], h_n[-1]], dim=1)   # forward (after the last word) + backward (after the first)
         return self.out(self.dropout(summary))           # raw scores: CrossEntropyLoss applies the softmax itself
+
+class AttnBiLSTM(BiLSTM):
+    """The BiLSTM with attention pooling: the summary is a learned weighted average of every word's output.
+
+    Built on BiLSTM, so a given seed gives the same word table, LSTM and output layer as BiLSTM; only the
+    two attention layers are new. With return_weights=True it also returns each word's weight.
+    """
+
+    def __init__(self, vocab_size, n_classes, emb_dim=100, hidden=128, dropout=0.3, att_dim=128):
+        super().__init__(vocab_size, n_classes, emb_dim, hidden, dropout)
+        self.att = nn.Linear(2 * hidden, att_dim)            # each word's output -> att_dim features
+        self.context = nn.Linear(att_dim, 1, bias=False)     # -> one relevance score per word
+
+    def forward(self, x, lengths, return_weights=False):
+        emb = self.dropout(self.embedding(x))
+        packed = pack_padded_sequence(emb, lengths.cpu(), batch_first=True, enforce_sorted=False)
+        outputs, _ = self.lstm(packed)                       # an output at every real word, not just the last one
+        outputs, _ = pad_packed_sequence(outputs, batch_first=True, total_length=x.shape[1])  # (batch, words, 256)
+        relevance = self.context(torch.tanh(self.att(outputs))).squeeze(-1)                 # (batch, words)
+        real = torch.arange(x.shape[1], device=x.device)[None, :] < lengths.to(x.device)[:, None]
+        weights = torch.softmax(relevance.masked_fill(~real, float("-inf")), dim=1)        # padding gets exactly 0
+        summary = (weights.unsqueeze(-1) * outputs).sum(dim=1)  # weighted average of the outputs: (batch, 256)
+        scores = self.out(self.dropout(summary))
+        return (scores, weights) if return_weights else scores
 
 def init_embeddings(model, itos, vectors, seed=0):
     """Start the model's word table from pretrained vectors (here: skip-gram), matched word by word.
